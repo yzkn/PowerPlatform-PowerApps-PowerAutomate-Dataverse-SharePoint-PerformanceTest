@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<forms xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <systemform>
+    <formid>{f3805778-0e5c-5840-8c7b-0daedf075cc8}</formid>
+    <IntroducedVersion>1.1.0.0</IntroducedVersion>
+    <FormPresentation>1</FormPresentation>
+    <FormActivationState>1</FormActivationState>
+    <form>
+      <tabs><tab verticallayout="true" id="{b1fbb149-4a84-5069-9d0b-7e749a0851af}" IsUserDefined="1"><labels><label description="全般" languagecode="1041" /></labels>
+        <columns><column width="100%"><sections><section showlabel="true" showbar="false" IsUserDefined="0" id="{87ac1379-98b7-5ef9-823f-c3abd5e86c81}" name="General"><labels><label description="計測の結果" languagecode="1041" /></labels>
+        <rows>
+<row><cell id="{e54ccf52-4b60-51e5-8e5c-d88e95e8dcb2}"><labels><label description="名前" languagecode="1041" /></labels><control id="ya_name" classid="{4273EDBD-AC1D-40D3-9FB2-095C621B552D}" datafieldname="ya_name" /></cell></row>
+<row><cell id="{9f6d1573-a0ce-5a79-88db-6cde8dc882c8}"><labels><label description="測った日時" languagecode="1041" /></labels><control id="ya_measuredon" classid="{5B773807-9FB2-42DB-97C3-7A91EFF8ADFF}" datafieldname="ya_measuredon" /></cell></row>
+<row><cell id="{f0965b1c-f0c9-5076-9b57-69eb29f6dbc0}"><labels><label description="実行 ID" languagecode="1041" /></labels><control id="ya_runid" classid="{4273EDBD-AC1D-40D3-9FB2-095C621B552D}" datafieldname="ya_runid" /></cell></row>
+<row><cell id="{b95e8163-db89-59f1-8b7f-bec58f35a5d5}"><labels><label description="実行元" languagecode="1041" /></labels><control id="ya_source" classid="{4273EDBD-AC1D-40D3-9FB2-095C621B552D}" datafieldname="ya_source" /></cell></row>
+<row><cell id="{3ab1cf83-37fa-575f-a2b5-f12445333729}"><labels><label description="操作" languagecode="1041" /></labels><control id="ya_operation" classid="{4273EDBD-AC1D-40D3-9FB2-095C621B552D}" datafieldname="ya_operation" /></cell></row>
+<row><cell id="{eabbf8b0-aa95-5e60-831f-31818c54519e}"><labels><label description="書き方" languagecode="1041" /></labels><control id="ya_method" classid="{4273EDBD-AC1D-40D3-9FB2-095C621B552D}" datafieldname="ya_method" /></cell></row>
+<row><cell id="{82310106-834d-5bb0-8e86-497f2249a726}"><labels><label description="接続先" languagecode="1041" /></labels><control id="ya_target" classid="{4273EDBD-AC1D-40D3-9FB2-095C621B552D}" datafieldname="ya_target" /></cell></row>
+<row><cell id="{a36b9201-bd87-5a86-b448-43b6a754491f}"><labels><label description="件数" languagecode="1041" /></labels><control id="ya_count" classid="{C6D124CA-7EDA-4A60-AEA9-7FB8D318B68F}" datafieldname="ya_count" /></cell></row>
+<row><cell id="{a5ee10bc-ff1f-53dc-83f6-289fbbcc9016}"><labels><label description="成功した回数" languagecode="1041" /></labels><control id="ya_rounds" classid="{C6D124CA-7EDA-4A60-AEA9-7FB8D318B68F}" datafieldname="ya_rounds" /></cell></row>
+<row><cell id="{e88c7bdd-7a98-5f01-861b-415b1392ee51}"><labels><label description="失敗した回数" languagecode="1041" /></labels><control id="ya_failures" classid="{C6D124CA-7EDA-4A60-AEA9-7FB8D318B68F}" datafieldname="ya_failures" /></cell></row>
+<row><cell id="{a4cdbdfd-978e-56b1-a9d2-170f18bd7d7f}"><labels><label description="中央値 (ms)" languagecode="1041" /></labels><control id="ya_median" classid="{C3EFE0C3-0EC6-42BE-8349-CBD9079DFD8E}" datafieldname="ya_median" /></cell></row>
+<row><cell id="{f07b4cc6-cec8-5b3d-8456-49bbbd7bb49b}"><labels><label description="1 件あたり (ms)" languagecode="1041" /></labels><control id="ya_perrecord" classid="{C3EFE0C3-0EC6-42BE-8349-CBD9079DFD8E}" datafieldname="ya_perrecord" /></cell></row>
+<row><cell id="{57977f83-ac7e-5228-b777-c62b34243698}"><labels><label description="最小 (ms)" languagecode="1041" /></labels><control id="ya_fastest" classid="{C3EFE0C3-0EC6-42BE-8349-CBD9079DFD8E}" datafieldname="ya_fastest" /></cell></row>
+<row><cell id="{3b30eafb-a9e9-59ce-bfde-60d387095f2e}"><labels><label description="最大 (ms)" languagecode="1041" /></labels><control id="ya_slowest" classid="{C3EFE0C3-0EC6-42BE-8349-CBD9079DFD8E}" datafieldname="ya_slowest" /></cell></row>
+<row><cell id="{f487879a-eefa-5724-9c90-596e0d001127}"><labels><label description="各回の値 (ms)" languagecode="1041" /></labels><control id="ya_values" classid="{4273EDBD-AC1D-40D3-9FB2-095C621B552D}" datafieldname="ya_values" /></cell></row>
+<row><cell id="{adff4ce1-bd3f-530f-b5e5-7aa1d7665dae}"><labels><label description="端末・実行場所" languagecode="1041" /></labels><control id="ya_client" classid="{4273EDBD-AC1D-40D3-9FB2-095C621B552D}" datafieldname="ya_client" /></cell></row>
+<row><cell id="{d298a8ba-f3ba-57d5-a7d0-557d067852e1}"><labels><label description="条件のメモ" languagecode="1041" /></labels><control id="ya_note" classid="{4273EDBD-AC1D-40D3-9FB2-095C621B552D}" datafieldname="ya_note" /></cell></row>
+<row><cell id="{6c420aeb-595e-55da-b7cb-0b2330a0fd6c}"><labels><label description="バージョン" languagecode="1041" /></labels><control id="ya_version" classid="{4273EDBD-AC1D-40D3-9FB2-095C621B552D}" datafieldname="ya_version" /></cell></row>
+</rows></section></sections></column></columns></tab></tabs>
+      <DisplayConditions Order="0" FallbackForm="true"><Everyone /></DisplayConditions>
+    </form>
+    <IsCustomizable>1</IsCustomizable>
+    <CanBeDeleted>1</CanBeDeleted>
+    <LocalizedNames><LocalizedName description="情報" languagecode="1041" /></LocalizedNames>
+  </systemform>
+</forms>

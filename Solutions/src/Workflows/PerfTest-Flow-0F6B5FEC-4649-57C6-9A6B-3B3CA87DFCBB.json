@@ -1,0 +1,1738 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_performancetest_dataverse"
+        },
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      },
+      "shared_sharepointonline": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "ya_performancetest_sharepoint"
+        },
+        "api": {
+          "name": "shared_sharepointonline"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "SPSite (ya_SPSite)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_SPSite",
+            "description": ""
+          }
+        },
+        "SPList (ya_SPList)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "ya_SPList",
+            "description": ""
+          }
+        }
+      },
+      "triggers": {
+        "manual": {
+          "type": "Request",
+          "kind": "Button",
+          "inputs": {
+            "schema": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "title": "件数",
+                  "type": "number",
+                  "x-ms-dynamically-added": true,
+                  "description": "1 回に登録する行の数（10〜500。10 の倍数に切り上げ）",
+                  "x-ms-content-hint": "NUMBER"
+                },
+                "number_1": {
+                  "title": "回数",
+                  "type": "number",
+                  "x-ms-dynamically-added": true,
+                  "description": "くり返す回数（1〜10。3 以上を推奨）",
+                  "x-ms-content-hint": "NUMBER"
+                },
+                "text": {
+                  "title": "条件のメモ",
+                  "type": "string",
+                  "x-ms-dynamically-added": true,
+                  "description": "比べるときに要る条件（例: 開発環境、平日の昼）",
+                  "x-ms-content-hint": "TEXT"
+                }
+              },
+              "required": [
+                "number",
+                "number_1"
+              ]
+            }
+          }
+        }
+      },
+      "actions": {
+        "件数を決める": {
+          "runAfter": {},
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "件数",
+                "type": "integer",
+                "value": "@mul(div(add(min(500, max(1, int(triggerBody()?['number']))), 9), 10), 10)"
+              }
+            ]
+          }
+        },
+        "計測の入れ物": {
+          "runAfter": {
+            "件数を決める": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "計測",
+                "type": "array",
+                "value": []
+              }
+            ]
+          }
+        },
+        "問題の入れ物": {
+          "runAfter": {
+            "計測の入れ物": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable",
+          "inputs": {
+            "variables": [
+              {
+                "name": "問題",
+                "type": "array",
+                "value": []
+              }
+            ]
+          }
+        },
+        "本文": {
+          "runAfter": {
+            "問題の入れ物": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose",
+          "inputs": "@take(join(range(1, 400), ' '), 1000)"
+        },
+        "リストの宛先": {
+          "runAfter": {
+            "本文": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose",
+          "inputs": "@{parameters('SPSite (ya_SPSite)')}/_api/web/lists(guid'@{parameters('SPList (ya_SPList)')}')/items"
+        },
+        "計測をくり返す": {
+          "runAfter": {
+            "リストの宛先": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach",
+          "foreach": "@range(1, min(10, max(1, int(triggerBody()?['number_1']))))",
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 1
+            }
+          },
+          "actions": {
+            "前の行を消す (Dataverse)": {
+              "runAfter": {},
+              "type": "Scope",
+              "actions": {
+                "前の行を消す (Dataverse) の対象": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "ListRecords",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "ya_records",
+                      "$select": "ya_recordid",
+                      "$filter": "startswith(ya_title, 'PerfTest-F')",
+                      "$top": 5000
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "前の行を消す (Dataverse) の行": {
+                  "runAfter": {
+                    "前の行を消す (Dataverse) の対象": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Foreach",
+                  "foreach": "@outputs('前の行を消す (Dataverse) の対象')?['body/value']",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 20
+                    }
+                  },
+                  "actions": {
+                    "前の行を消す (Dataverse) の削除": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "DeleteRecord",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        },
+                        "parameters": {
+                          "entityName": "ya_records",
+                          "recordId": "@items('前の行を消す (Dataverse) の行')?['ya_recordid']"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Create 1 件ずつ (Dataverse)": {
+              "runAfter": {
+                "前の行を消す (Dataverse)": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "Create 1 件ずつ (Dataverse) の行": {
+                  "runAfter": {},
+                  "type": "Foreach",
+                  "foreach": "@range(1, variables('件数'))",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 1
+                    }
+                  },
+                  "actions": {
+                    "Create 1 件ずつ (Dataverse) の登録": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "CreateRecord",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        },
+                        "parameters": {
+                          "entityName": "ya_records",
+                          "item/ya_title": "@concat('PerfTest-F1-', formatNumber(items('Create 1 件ずつ (Dataverse) の行'), '0000'))",
+                          "item/ya_myinteger": "@add(400000, items('Create 1 件ずつ (Dataverse) の行'))",
+                          "item/ya_mytext": "Lorem ipsum dolor sit amet",
+                          "item/ya_mymemo": "@outputs('本文')",
+                          "item/ya_myrichtext": "@outputs('本文')",
+                          "item/ya_myboolean": true,
+                          "item/ya_mychoice": 128240000,
+                          "item/ya_mynumber": 12345.67,
+                          "item/ya_mycurrency": 12345.67,
+                          "item/ya_mydate": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+                          "item/ya_mydatetime": "@utcNow()",
+                          "item/ya_myurl": "https://www.example.com/"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Create 1 件ずつ (Dataverse) を記録": {
+              "runAfter": {
+                "Create 1 件ずつ (Dataverse)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "計測",
+                "value": {
+                  "key": "Create|1 件ずつ|Dataverse",
+                  "ms": "@if(equals(first(result('Create 1 件ずつ (Dataverse)'))?['startTime'], null), 0, div(sub(ticks(first(result('Create 1 件ずつ (Dataverse)'))?['endTime']), ticks(first(result('Create 1 件ずつ (Dataverse)'))?['startTime'])), 10000))",
+                  "ok": "@equals(first(result('Create 1 件ずつ (Dataverse)'))?['status'], 'Succeeded')"
+                }
+              }
+            },
+            "Create 並列 (Dataverse)": {
+              "runAfter": {
+                "Create 1 件ずつ (Dataverse) を記録": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "Create 並列 (Dataverse) の行": {
+                  "runAfter": {},
+                  "type": "Foreach",
+                  "foreach": "@range(1, variables('件数'))",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 20
+                    }
+                  },
+                  "actions": {
+                    "Create 並列 (Dataverse) の登録": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "CreateRecord",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        },
+                        "parameters": {
+                          "entityName": "ya_records",
+                          "item/ya_title": "@concat('PerfTest-F2-', formatNumber(items('Create 並列 (Dataverse) の行'), '0000'))",
+                          "item/ya_myinteger": "@add(500000, items('Create 並列 (Dataverse) の行'))",
+                          "item/ya_mytext": "Lorem ipsum dolor sit amet",
+                          "item/ya_mymemo": "@outputs('本文')",
+                          "item/ya_myrichtext": "@outputs('本文')",
+                          "item/ya_myboolean": true,
+                          "item/ya_mychoice": 128240000,
+                          "item/ya_mynumber": 12345.67,
+                          "item/ya_mycurrency": 12345.67,
+                          "item/ya_mydate": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+                          "item/ya_mydatetime": "@utcNow()",
+                          "item/ya_myurl": "https://www.example.com/"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Create 並列 (Dataverse) を記録": {
+              "runAfter": {
+                "Create 並列 (Dataverse)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "計測",
+                "value": {
+                  "key": "Create|並列|Dataverse",
+                  "ms": "@if(equals(first(result('Create 並列 (Dataverse)'))?['startTime'], null), 0, div(sub(ticks(first(result('Create 並列 (Dataverse)'))?['endTime']), ticks(first(result('Create 並列 (Dataverse)'))?['startTime'])), 10000))",
+                  "ok": "@equals(first(result('Create 並列 (Dataverse)'))?['status'], 'Succeeded')"
+                }
+              }
+            },
+            "Create バッチ (Dataverse)": {
+              "runAfter": {
+                "Create 並列 (Dataverse) を記録": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "Create バッチ (Dataverse) の行": {
+                  "runAfter": {},
+                  "type": "Foreach",
+                  "foreach": "@range(0, div(variables('件数'), 10))",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 1
+                    }
+                  },
+                  "actions": {
+                    "Create バッチ (Dataverse) の変更セット": {
+                      "runAfter": {},
+                      "type": "Changeset",
+                      "kind": "ODataOpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "ExecuteChangeset",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        }
+                      },
+                      "actions": {
+                        "batch_create_1": {
+                          "runAfter": {},
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_commondataserviceforapps",
+                              "operationId": "CreateRecord",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                            },
+                            "parameters": {
+                              "entityName": "ya_records",
+                              "item/ya_title": "@concat('PerfTest-F3-', formatNumber(add(mul(items('Create バッチ (Dataverse) の行'), 10), 1), '0000'))",
+                              "item/ya_myinteger": "@add(600000, add(mul(items('Create バッチ (Dataverse) の行'), 10), 1))",
+                              "item/ya_mytext": "Lorem ipsum dolor sit amet",
+                              "item/ya_mymemo": "@outputs('本文')",
+                              "item/ya_myrichtext": "@outputs('本文')",
+                              "item/ya_myboolean": true,
+                              "item/ya_mychoice": 128240000,
+                              "item/ya_mynumber": 12345.67,
+                              "item/ya_mycurrency": 12345.67,
+                              "item/ya_mydate": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+                              "item/ya_mydatetime": "@utcNow()",
+                              "item/ya_myurl": "https://www.example.com/"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          }
+                        },
+                        "batch_create_2": {
+                          "runAfter": {},
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_commondataserviceforapps",
+                              "operationId": "CreateRecord",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                            },
+                            "parameters": {
+                              "entityName": "ya_records",
+                              "item/ya_title": "@concat('PerfTest-F3-', formatNumber(add(mul(items('Create バッチ (Dataverse) の行'), 10), 2), '0000'))",
+                              "item/ya_myinteger": "@add(600000, add(mul(items('Create バッチ (Dataverse) の行'), 10), 2))",
+                              "item/ya_mytext": "Lorem ipsum dolor sit amet",
+                              "item/ya_mymemo": "@outputs('本文')",
+                              "item/ya_myrichtext": "@outputs('本文')",
+                              "item/ya_myboolean": true,
+                              "item/ya_mychoice": 128240000,
+                              "item/ya_mynumber": 12345.67,
+                              "item/ya_mycurrency": 12345.67,
+                              "item/ya_mydate": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+                              "item/ya_mydatetime": "@utcNow()",
+                              "item/ya_myurl": "https://www.example.com/"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          }
+                        },
+                        "batch_create_3": {
+                          "runAfter": {},
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_commondataserviceforapps",
+                              "operationId": "CreateRecord",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                            },
+                            "parameters": {
+                              "entityName": "ya_records",
+                              "item/ya_title": "@concat('PerfTest-F3-', formatNumber(add(mul(items('Create バッチ (Dataverse) の行'), 10), 3), '0000'))",
+                              "item/ya_myinteger": "@add(600000, add(mul(items('Create バッチ (Dataverse) の行'), 10), 3))",
+                              "item/ya_mytext": "Lorem ipsum dolor sit amet",
+                              "item/ya_mymemo": "@outputs('本文')",
+                              "item/ya_myrichtext": "@outputs('本文')",
+                              "item/ya_myboolean": true,
+                              "item/ya_mychoice": 128240000,
+                              "item/ya_mynumber": 12345.67,
+                              "item/ya_mycurrency": 12345.67,
+                              "item/ya_mydate": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+                              "item/ya_mydatetime": "@utcNow()",
+                              "item/ya_myurl": "https://www.example.com/"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          }
+                        },
+                        "batch_create_4": {
+                          "runAfter": {},
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_commondataserviceforapps",
+                              "operationId": "CreateRecord",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                            },
+                            "parameters": {
+                              "entityName": "ya_records",
+                              "item/ya_title": "@concat('PerfTest-F3-', formatNumber(add(mul(items('Create バッチ (Dataverse) の行'), 10), 4), '0000'))",
+                              "item/ya_myinteger": "@add(600000, add(mul(items('Create バッチ (Dataverse) の行'), 10), 4))",
+                              "item/ya_mytext": "Lorem ipsum dolor sit amet",
+                              "item/ya_mymemo": "@outputs('本文')",
+                              "item/ya_myrichtext": "@outputs('本文')",
+                              "item/ya_myboolean": true,
+                              "item/ya_mychoice": 128240000,
+                              "item/ya_mynumber": 12345.67,
+                              "item/ya_mycurrency": 12345.67,
+                              "item/ya_mydate": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+                              "item/ya_mydatetime": "@utcNow()",
+                              "item/ya_myurl": "https://www.example.com/"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          }
+                        },
+                        "batch_create_5": {
+                          "runAfter": {},
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_commondataserviceforapps",
+                              "operationId": "CreateRecord",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                            },
+                            "parameters": {
+                              "entityName": "ya_records",
+                              "item/ya_title": "@concat('PerfTest-F3-', formatNumber(add(mul(items('Create バッチ (Dataverse) の行'), 10), 5), '0000'))",
+                              "item/ya_myinteger": "@add(600000, add(mul(items('Create バッチ (Dataverse) の行'), 10), 5))",
+                              "item/ya_mytext": "Lorem ipsum dolor sit amet",
+                              "item/ya_mymemo": "@outputs('本文')",
+                              "item/ya_myrichtext": "@outputs('本文')",
+                              "item/ya_myboolean": true,
+                              "item/ya_mychoice": 128240000,
+                              "item/ya_mynumber": 12345.67,
+                              "item/ya_mycurrency": 12345.67,
+                              "item/ya_mydate": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+                              "item/ya_mydatetime": "@utcNow()",
+                              "item/ya_myurl": "https://www.example.com/"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          }
+                        },
+                        "batch_create_6": {
+                          "runAfter": {},
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_commondataserviceforapps",
+                              "operationId": "CreateRecord",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                            },
+                            "parameters": {
+                              "entityName": "ya_records",
+                              "item/ya_title": "@concat('PerfTest-F3-', formatNumber(add(mul(items('Create バッチ (Dataverse) の行'), 10), 6), '0000'))",
+                              "item/ya_myinteger": "@add(600000, add(mul(items('Create バッチ (Dataverse) の行'), 10), 6))",
+                              "item/ya_mytext": "Lorem ipsum dolor sit amet",
+                              "item/ya_mymemo": "@outputs('本文')",
+                              "item/ya_myrichtext": "@outputs('本文')",
+                              "item/ya_myboolean": true,
+                              "item/ya_mychoice": 128240000,
+                              "item/ya_mynumber": 12345.67,
+                              "item/ya_mycurrency": 12345.67,
+                              "item/ya_mydate": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+                              "item/ya_mydatetime": "@utcNow()",
+                              "item/ya_myurl": "https://www.example.com/"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          }
+                        },
+                        "batch_create_7": {
+                          "runAfter": {},
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_commondataserviceforapps",
+                              "operationId": "CreateRecord",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                            },
+                            "parameters": {
+                              "entityName": "ya_records",
+                              "item/ya_title": "@concat('PerfTest-F3-', formatNumber(add(mul(items('Create バッチ (Dataverse) の行'), 10), 7), '0000'))",
+                              "item/ya_myinteger": "@add(600000, add(mul(items('Create バッチ (Dataverse) の行'), 10), 7))",
+                              "item/ya_mytext": "Lorem ipsum dolor sit amet",
+                              "item/ya_mymemo": "@outputs('本文')",
+                              "item/ya_myrichtext": "@outputs('本文')",
+                              "item/ya_myboolean": true,
+                              "item/ya_mychoice": 128240000,
+                              "item/ya_mynumber": 12345.67,
+                              "item/ya_mycurrency": 12345.67,
+                              "item/ya_mydate": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+                              "item/ya_mydatetime": "@utcNow()",
+                              "item/ya_myurl": "https://www.example.com/"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          }
+                        },
+                        "batch_create_8": {
+                          "runAfter": {},
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_commondataserviceforapps",
+                              "operationId": "CreateRecord",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                            },
+                            "parameters": {
+                              "entityName": "ya_records",
+                              "item/ya_title": "@concat('PerfTest-F3-', formatNumber(add(mul(items('Create バッチ (Dataverse) の行'), 10), 8), '0000'))",
+                              "item/ya_myinteger": "@add(600000, add(mul(items('Create バッチ (Dataverse) の行'), 10), 8))",
+                              "item/ya_mytext": "Lorem ipsum dolor sit amet",
+                              "item/ya_mymemo": "@outputs('本文')",
+                              "item/ya_myrichtext": "@outputs('本文')",
+                              "item/ya_myboolean": true,
+                              "item/ya_mychoice": 128240000,
+                              "item/ya_mynumber": 12345.67,
+                              "item/ya_mycurrency": 12345.67,
+                              "item/ya_mydate": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+                              "item/ya_mydatetime": "@utcNow()",
+                              "item/ya_myurl": "https://www.example.com/"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          }
+                        },
+                        "batch_create_9": {
+                          "runAfter": {},
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_commondataserviceforapps",
+                              "operationId": "CreateRecord",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                            },
+                            "parameters": {
+                              "entityName": "ya_records",
+                              "item/ya_title": "@concat('PerfTest-F3-', formatNumber(add(mul(items('Create バッチ (Dataverse) の行'), 10), 9), '0000'))",
+                              "item/ya_myinteger": "@add(600000, add(mul(items('Create バッチ (Dataverse) の行'), 10), 9))",
+                              "item/ya_mytext": "Lorem ipsum dolor sit amet",
+                              "item/ya_mymemo": "@outputs('本文')",
+                              "item/ya_myrichtext": "@outputs('本文')",
+                              "item/ya_myboolean": true,
+                              "item/ya_mychoice": 128240000,
+                              "item/ya_mynumber": 12345.67,
+                              "item/ya_mycurrency": 12345.67,
+                              "item/ya_mydate": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+                              "item/ya_mydatetime": "@utcNow()",
+                              "item/ya_myurl": "https://www.example.com/"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          }
+                        },
+                        "batch_create_10": {
+                          "runAfter": {},
+                          "type": "OpenApiConnection",
+                          "inputs": {
+                            "host": {
+                              "connectionName": "shared_commondataserviceforapps",
+                              "operationId": "CreateRecord",
+                              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                            },
+                            "parameters": {
+                              "entityName": "ya_records",
+                              "item/ya_title": "@concat('PerfTest-F3-', formatNumber(add(mul(items('Create バッチ (Dataverse) の行'), 10), 10), '0000'))",
+                              "item/ya_myinteger": "@add(600000, add(mul(items('Create バッチ (Dataverse) の行'), 10), 10))",
+                              "item/ya_mytext": "Lorem ipsum dolor sit amet",
+                              "item/ya_mymemo": "@outputs('本文')",
+                              "item/ya_myrichtext": "@outputs('本文')",
+                              "item/ya_myboolean": true,
+                              "item/ya_mychoice": 128240000,
+                              "item/ya_mynumber": 12345.67,
+                              "item/ya_mycurrency": 12345.67,
+                              "item/ya_mydate": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+                              "item/ya_mydatetime": "@utcNow()",
+                              "item/ya_myurl": "https://www.example.com/"
+                            },
+                            "authentication": "@parameters('$authentication')"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Create バッチ (Dataverse) を記録": {
+              "runAfter": {
+                "Create バッチ (Dataverse)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "計測",
+                "value": {
+                  "key": "Create|バッチ|Dataverse",
+                  "ms": "@if(equals(first(result('Create バッチ (Dataverse)'))?['startTime'], null), 0, div(sub(ticks(first(result('Create バッチ (Dataverse)'))?['endTime']), ticks(first(result('Create バッチ (Dataverse)'))?['startTime'])), 10000))",
+                  "ok": "@equals(first(result('Create バッチ (Dataverse)'))?['status'], 'Succeeded')"
+                }
+              }
+            },
+            "Read 1 件ずつ (Dataverse)": {
+              "runAfter": {
+                "Create バッチ (Dataverse) を記録": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "Read 1 件ずつ (Dataverse) の行": {
+                  "runAfter": {},
+                  "type": "Foreach",
+                  "foreach": "@range(1, variables('件数'))",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 1
+                    }
+                  },
+                  "actions": {
+                    "Read 1 件ずつ (Dataverse) の取得": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "ListRecords",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        },
+                        "parameters": {
+                          "entityName": "ya_records",
+                          "$filter": "ya_title eq '@{concat('PerfTest-F1-', formatNumber(items('Read 1 件ずつ (Dataverse) の行'), '0000'))}'",
+                          "$top": 1
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Read 1 件ずつ (Dataverse) を記録": {
+              "runAfter": {
+                "Read 1 件ずつ (Dataverse)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "計測",
+                "value": {
+                  "key": "Read|1 件ずつ|Dataverse",
+                  "ms": "@if(equals(first(result('Read 1 件ずつ (Dataverse)'))?['startTime'], null), 0, div(sub(ticks(first(result('Read 1 件ずつ (Dataverse)'))?['endTime']), ticks(first(result('Read 1 件ずつ (Dataverse)'))?['startTime'])), 10000))",
+                  "ok": "@equals(first(result('Read 1 件ずつ (Dataverse)'))?['status'], 'Succeeded')"
+                }
+              }
+            },
+            "Read 並列 (Dataverse)": {
+              "runAfter": {
+                "Read 1 件ずつ (Dataverse) を記録": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "Read 並列 (Dataverse) の行": {
+                  "runAfter": {},
+                  "type": "Foreach",
+                  "foreach": "@range(1, variables('件数'))",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 20
+                    }
+                  },
+                  "actions": {
+                    "Read 並列 (Dataverse) の取得": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "ListRecords",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        },
+                        "parameters": {
+                          "entityName": "ya_records",
+                          "$filter": "ya_title eq '@{concat('PerfTest-F1-', formatNumber(items('Read 並列 (Dataverse) の行'), '0000'))}'",
+                          "$top": 1
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Read 並列 (Dataverse) を記録": {
+              "runAfter": {
+                "Read 並列 (Dataverse)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "計測",
+                "value": {
+                  "key": "Read|並列|Dataverse",
+                  "ms": "@if(equals(first(result('Read 並列 (Dataverse)'))?['startTime'], null), 0, div(sub(ticks(first(result('Read 並列 (Dataverse)'))?['endTime']), ticks(first(result('Read 並列 (Dataverse)'))?['startTime'])), 10000))",
+                  "ok": "@equals(first(result('Read 並列 (Dataverse)'))?['status'], 'Succeeded')"
+                }
+              }
+            },
+            "Read まとめて (Dataverse)": {
+              "runAfter": {
+                "Read 並列 (Dataverse) を記録": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "Read まとめて (Dataverse) の一覧": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "ListRecords",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "ya_records",
+                      "$filter": "startswith(ya_title, 'PerfTest-F1-')",
+                      "$top": 500
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              }
+            },
+            "Read まとめて (Dataverse) を記録": {
+              "runAfter": {
+                "Read まとめて (Dataverse)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "計測",
+                "value": {
+                  "key": "Read|まとめて|Dataverse",
+                  "ms": "@if(equals(first(result('Read まとめて (Dataverse)'))?['startTime'], null), 0, div(sub(ticks(first(result('Read まとめて (Dataverse)'))?['endTime']), ticks(first(result('Read まとめて (Dataverse)'))?['startTime'])), 10000))",
+                  "ok": "@and(equals(first(result('Read まとめて (Dataverse)'))?['status'], 'Succeeded'), equals(length(coalesce(outputs('Read まとめて (Dataverse) の一覧')?['body/value'], json('[]'))), variables('件数')))"
+                }
+              }
+            },
+            "登録した件数を調べる (Dataverse)": {
+              "runAfter": {
+                "Read まとめて (Dataverse) を記録": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "ListRecords",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ya_records",
+                  "$select": "ya_recordid",
+                  "$filter": "startswith(ya_title, 'PerfTest-F')",
+                  "$top": 5000
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "件数が合わないとき (Dataverse)": {
+              "runAfter": {
+                "登録した件数を調べる (Dataverse)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "not": {
+                  "equals": [
+                    "@length(coalesce(outputs('登録した件数を調べる (Dataverse)')?['body/value'], json('[]')))",
+                    "@mul(variables('件数'), 3)"
+                  ]
+                }
+              },
+              "actions": {
+                "件数の違いを記録 (Dataverse)": {
+                  "runAfter": {},
+                  "type": "AppendToArrayVariable",
+                  "inputs": {
+                    "name": "問題",
+                    "value": "@concat('Dataverse: 登録した行が ', string(mul(variables('件数'), 3)), ' 件のはずが ', string(length(coalesce(outputs('登録した件数を調べる (Dataverse)')?['body/value'], json('[]')))), ' 件')"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "計測の行を消す (Dataverse)": {
+              "runAfter": {
+                "件数が合わないとき (Dataverse)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "計測の行を消す (Dataverse) の対象": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_commondataserviceforapps",
+                      "operationId": "ListRecords",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                    },
+                    "parameters": {
+                      "entityName": "ya_records",
+                      "$select": "ya_recordid",
+                      "$filter": "startswith(ya_title, 'PerfTest-F')",
+                      "$top": 5000
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "計測の行を消す (Dataverse) の行": {
+                  "runAfter": {
+                    "計測の行を消す (Dataverse) の対象": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Foreach",
+                  "foreach": "@outputs('計測の行を消す (Dataverse) の対象')?['body/value']",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 20
+                    }
+                  },
+                  "actions": {
+                    "計測の行を消す (Dataverse) の削除": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_commondataserviceforapps",
+                          "operationId": "DeleteRecord",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                        },
+                        "parameters": {
+                          "entityName": "ya_records",
+                          "recordId": "@items('計測の行を消す (Dataverse) の行')?['ya_recordid']"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "前の行を消す (SharePoint)": {
+              "runAfter": {
+                "計測の行を消す (Dataverse)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "前の行を消す (SharePoint) の対象": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "GetItems",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                    },
+                    "parameters": {
+                      "dataset": "@parameters('SPSite (ya_SPSite)')",
+                      "table": "@parameters('SPList (ya_SPList)')",
+                      "$filter": "startswith(Title, 'PerfTest-F')",
+                      "$top": 5000
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "前の行を消す (SharePoint) の行": {
+                  "runAfter": {
+                    "前の行を消す (SharePoint) の対象": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Foreach",
+                  "foreach": "@outputs('前の行を消す (SharePoint) の対象')?['body/value']",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 20
+                    }
+                  },
+                  "actions": {
+                    "前の行を消す (SharePoint) の削除": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "DeleteItem",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                        },
+                        "parameters": {
+                          "dataset": "@parameters('SPSite (ya_SPSite)')",
+                          "table": "@parameters('SPList (ya_SPList)')",
+                          "id": "@items('前の行を消す (SharePoint) の行')?['ID']"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Create 1 件ずつ (SharePoint)": {
+              "runAfter": {
+                "前の行を消す (SharePoint)": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "Create 1 件ずつ (SharePoint) の行": {
+                  "runAfter": {},
+                  "type": "Foreach",
+                  "foreach": "@range(1, variables('件数'))",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 1
+                    }
+                  },
+                  "actions": {
+                    "Create 1 件ずつ (SharePoint) の登録": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "PostItem",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                        },
+                        "parameters": {
+                          "dataset": "@parameters('SPSite (ya_SPSite)')",
+                          "table": "@parameters('SPList (ya_SPList)')",
+                          "item/Title": "@concat('PerfTest-F1-', formatNumber(items('Create 1 件ずつ (SharePoint) の行'), '0000'))",
+                          "item/MyInteger": "@add(400000, items('Create 1 件ずつ (SharePoint) の行'))",
+                          "item/MyText": "Lorem ipsum dolor sit amet",
+                          "item/MyMemo": "@outputs('本文')",
+                          "item/MyRichText": "@outputs('本文')",
+                          "item/MyBoolean": true,
+                          "item/MyChoice/Value": "選択肢 1",
+                          "item/MyNumber": 12345.67,
+                          "item/MyCurrency": 12345.67,
+                          "item/MyDate": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+                          "item/MyDateTime": "@utcNow()",
+                          "item/MyURL": "https://www.example.com/"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Create 1 件ずつ (SharePoint) を記録": {
+              "runAfter": {
+                "Create 1 件ずつ (SharePoint)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "計測",
+                "value": {
+                  "key": "Create|1 件ずつ|SharePoint",
+                  "ms": "@if(equals(first(result('Create 1 件ずつ (SharePoint)'))?['startTime'], null), 0, div(sub(ticks(first(result('Create 1 件ずつ (SharePoint)'))?['endTime']), ticks(first(result('Create 1 件ずつ (SharePoint)'))?['startTime'])), 10000))",
+                  "ok": "@equals(first(result('Create 1 件ずつ (SharePoint)'))?['status'], 'Succeeded')"
+                }
+              }
+            },
+            "Create 並列 (SharePoint)": {
+              "runAfter": {
+                "Create 1 件ずつ (SharePoint) を記録": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "Create 並列 (SharePoint) の行": {
+                  "runAfter": {},
+                  "type": "Foreach",
+                  "foreach": "@range(1, variables('件数'))",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 20
+                    }
+                  },
+                  "actions": {
+                    "Create 並列 (SharePoint) の登録": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "PostItem",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                        },
+                        "parameters": {
+                          "dataset": "@parameters('SPSite (ya_SPSite)')",
+                          "table": "@parameters('SPList (ya_SPList)')",
+                          "item/Title": "@concat('PerfTest-F2-', formatNumber(items('Create 並列 (SharePoint) の行'), '0000'))",
+                          "item/MyInteger": "@add(500000, items('Create 並列 (SharePoint) の行'))",
+                          "item/MyText": "Lorem ipsum dolor sit amet",
+                          "item/MyMemo": "@outputs('本文')",
+                          "item/MyRichText": "@outputs('本文')",
+                          "item/MyBoolean": true,
+                          "item/MyChoice/Value": "選択肢 1",
+                          "item/MyNumber": 12345.67,
+                          "item/MyCurrency": 12345.67,
+                          "item/MyDate": "@formatDateTime(utcNow(), 'yyyy-MM-dd')",
+                          "item/MyDateTime": "@utcNow()",
+                          "item/MyURL": "https://www.example.com/"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Create 並列 (SharePoint) を記録": {
+              "runAfter": {
+                "Create 並列 (SharePoint)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "計測",
+                "value": {
+                  "key": "Create|並列|SharePoint",
+                  "ms": "@if(equals(first(result('Create 並列 (SharePoint)'))?['startTime'], null), 0, div(sub(ticks(first(result('Create 並列 (SharePoint)'))?['endTime']), ticks(first(result('Create 並列 (SharePoint)'))?['startTime'])), 10000))",
+                  "ok": "@equals(first(result('Create 並列 (SharePoint)'))?['status'], 'Succeeded')"
+                }
+              }
+            },
+            "Create バッチ (SharePoint)": {
+              "runAfter": {
+                "Create 並列 (SharePoint) を記録": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "Create バッチ (SharePoint) の行": {
+                  "runAfter": {},
+                  "type": "Foreach",
+                  "foreach": "@range(0, div(add(variables('件数'), 99), 100))",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 1
+                    }
+                  },
+                  "actions": {
+                    "Create バッチ (SharePoint) の要求の部品": {
+                      "runAfter": {},
+                      "type": "Select",
+                      "inputs": {
+                        "from": "@range(add(mul(items('Create バッチ (SharePoint) の行'), 100), 1), min(100, sub(variables('件数'), mul(items('Create バッチ (SharePoint) の行'), 100))))",
+                        "select": "@concat('--changeset_perftest', decodeUriComponent('%0D%0A'), 'Content-Type: application/http', decodeUriComponent('%0D%0A'), 'Content-Transfer-Encoding: binary', decodeUriComponent('%0D%0A'), decodeUriComponent('%0D%0A'), 'POST ', outputs('リストの宛先'), ' HTTP/1.1', decodeUriComponent('%0D%0A'), 'Content-Type: application/json;odata=nometadata', decodeUriComponent('%0D%0A'), decodeUriComponent('%0D%0A'), string(json(concat('{\"Title\":\"', concat('PerfTest-F3-', formatNumber(item(), '0000')), '\",\"MyInteger\":', string(add(600000, item())), ',\"MyText\":\"Lorem ipsum dolor sit amet\",\"MyMemo\":\"', outputs('本文'), '\",\"MyRichText\":\"', outputs('本文'), '\",\"MyBoolean\":true,\"MyChoice\":\"選択肢 1\",\"MyNumber\":12345.67,\"MyCurrency\":12345.67,\"MyDate\":\"', formatDateTime(utcNow(), 'yyyy-MM-dd'), '\",\"MyDateTime\":\"', utcNow('yyyy-MM-ddTHH:mm:ssZ'), '\",\"MyURL\":{\"Url\":\"https://www.example.com/\",\"Description\":\"https://www.example.com/\"}}'))), decodeUriComponent('%0D%0A'), decodeUriComponent('%0D%0A'))"
+                      }
+                    },
+                    "Create バッチ (SharePoint) の要求": {
+                      "runAfter": {
+                        "Create バッチ (SharePoint) の要求の部品": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "HttpRequest",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                        },
+                        "parameters": {
+                          "dataset": "@parameters('SPSite (ya_SPSite)')",
+                          "parameters/method": "POST",
+                          "parameters/uri": "_api/$batch",
+                          "parameters/headers": {
+                            "Content-Type": "multipart/mixed; boundary=batch_perftest"
+                          },
+                          "parameters/body": "@concat('--batch_perftest', decodeUriComponent('%0D%0A'), 'Content-Type: multipart/mixed; boundary=changeset_perftest', decodeUriComponent('%0D%0A'), decodeUriComponent('%0D%0A'), join(body('Create バッチ (SharePoint) の要求の部品'), ''), '--changeset_perftest--', decodeUriComponent('%0D%0A'), decodeUriComponent('%0D%0A'), '--batch_perftest--', decodeUriComponent('%0D%0A'))"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Create バッチ (SharePoint) を記録": {
+              "runAfter": {
+                "Create バッチ (SharePoint)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "計測",
+                "value": {
+                  "key": "Create|バッチ|SharePoint",
+                  "ms": "@if(equals(first(result('Create バッチ (SharePoint)'))?['startTime'], null), 0, div(sub(ticks(first(result('Create バッチ (SharePoint)'))?['endTime']), ticks(first(result('Create バッチ (SharePoint)'))?['startTime'])), 10000))",
+                  "ok": "@equals(first(result('Create バッチ (SharePoint)'))?['status'], 'Succeeded')"
+                }
+              }
+            },
+            "Read 1 件ずつ (SharePoint)": {
+              "runAfter": {
+                "Create バッチ (SharePoint) を記録": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "Read 1 件ずつ (SharePoint) の行": {
+                  "runAfter": {},
+                  "type": "Foreach",
+                  "foreach": "@range(1, variables('件数'))",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 1
+                    }
+                  },
+                  "actions": {
+                    "Read 1 件ずつ (SharePoint) の取得": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "GetItems",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                        },
+                        "parameters": {
+                          "dataset": "@parameters('SPSite (ya_SPSite)')",
+                          "table": "@parameters('SPList (ya_SPList)')",
+                          "$filter": "Title eq '@{concat('PerfTest-F1-', formatNumber(items('Read 1 件ずつ (SharePoint) の行'), '0000'))}'",
+                          "$top": 1
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Read 1 件ずつ (SharePoint) を記録": {
+              "runAfter": {
+                "Read 1 件ずつ (SharePoint)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "計測",
+                "value": {
+                  "key": "Read|1 件ずつ|SharePoint",
+                  "ms": "@if(equals(first(result('Read 1 件ずつ (SharePoint)'))?['startTime'], null), 0, div(sub(ticks(first(result('Read 1 件ずつ (SharePoint)'))?['endTime']), ticks(first(result('Read 1 件ずつ (SharePoint)'))?['startTime'])), 10000))",
+                  "ok": "@equals(first(result('Read 1 件ずつ (SharePoint)'))?['status'], 'Succeeded')"
+                }
+              }
+            },
+            "Read 並列 (SharePoint)": {
+              "runAfter": {
+                "Read 1 件ずつ (SharePoint) を記録": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "Read 並列 (SharePoint) の行": {
+                  "runAfter": {},
+                  "type": "Foreach",
+                  "foreach": "@range(1, variables('件数'))",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 20
+                    }
+                  },
+                  "actions": {
+                    "Read 並列 (SharePoint) の取得": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "GetItems",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                        },
+                        "parameters": {
+                          "dataset": "@parameters('SPSite (ya_SPSite)')",
+                          "table": "@parameters('SPList (ya_SPList)')",
+                          "$filter": "Title eq '@{concat('PerfTest-F1-', formatNumber(items('Read 並列 (SharePoint) の行'), '0000'))}'",
+                          "$top": 1
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "Read 並列 (SharePoint) を記録": {
+              "runAfter": {
+                "Read 並列 (SharePoint)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "計測",
+                "value": {
+                  "key": "Read|並列|SharePoint",
+                  "ms": "@if(equals(first(result('Read 並列 (SharePoint)'))?['startTime'], null), 0, div(sub(ticks(first(result('Read 並列 (SharePoint)'))?['endTime']), ticks(first(result('Read 並列 (SharePoint)'))?['startTime'])), 10000))",
+                  "ok": "@equals(first(result('Read 並列 (SharePoint)'))?['status'], 'Succeeded')"
+                }
+              }
+            },
+            "Read まとめて (SharePoint)": {
+              "runAfter": {
+                "Read 並列 (SharePoint) を記録": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "Read まとめて (SharePoint) の一覧": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "GetItems",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                    },
+                    "parameters": {
+                      "dataset": "@parameters('SPSite (ya_SPSite)')",
+                      "table": "@parameters('SPList (ya_SPList)')",
+                      "$filter": "startswith(Title, 'PerfTest-F1-')",
+                      "$top": 500
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                }
+              }
+            },
+            "Read まとめて (SharePoint) を記録": {
+              "runAfter": {
+                "Read まとめて (SharePoint)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "AppendToArrayVariable",
+              "inputs": {
+                "name": "計測",
+                "value": {
+                  "key": "Read|まとめて|SharePoint",
+                  "ms": "@if(equals(first(result('Read まとめて (SharePoint)'))?['startTime'], null), 0, div(sub(ticks(first(result('Read まとめて (SharePoint)'))?['endTime']), ticks(first(result('Read まとめて (SharePoint)'))?['startTime'])), 10000))",
+                  "ok": "@and(equals(first(result('Read まとめて (SharePoint)'))?['status'], 'Succeeded'), equals(length(coalesce(outputs('Read まとめて (SharePoint) の一覧')?['body/value'], json('[]'))), variables('件数')))"
+                }
+              }
+            },
+            "登録した件数を調べる (SharePoint)": {
+              "runAfter": {
+                "Read まとめて (SharePoint) を記録": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_sharepointonline",
+                  "operationId": "GetItems",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                },
+                "parameters": {
+                  "dataset": "@parameters('SPSite (ya_SPSite)')",
+                  "table": "@parameters('SPList (ya_SPList)')",
+                  "$filter": "startswith(Title, 'PerfTest-F')",
+                  "$top": 5000
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            },
+            "件数が合わないとき (SharePoint)": {
+              "runAfter": {
+                "登録した件数を調べる (SharePoint)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "If",
+              "expression": {
+                "not": {
+                  "equals": [
+                    "@length(coalesce(outputs('登録した件数を調べる (SharePoint)')?['body/value'], json('[]')))",
+                    "@mul(variables('件数'), 3)"
+                  ]
+                }
+              },
+              "actions": {
+                "件数の違いを記録 (SharePoint)": {
+                  "runAfter": {},
+                  "type": "AppendToArrayVariable",
+                  "inputs": {
+                    "name": "問題",
+                    "value": "@concat('SharePoint: 登録した行が ', string(mul(variables('件数'), 3)), ' 件のはずが ', string(length(coalesce(outputs('登録した件数を調べる (SharePoint)')?['body/value'], json('[]')))), ' 件')"
+                  }
+                }
+              },
+              "else": {
+                "actions": {}
+              }
+            },
+            "計測の行を消す (SharePoint)": {
+              "runAfter": {
+                "件数が合わないとき (SharePoint)": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut",
+                  "Skipped"
+                ]
+              },
+              "type": "Scope",
+              "actions": {
+                "計測の行を消す (SharePoint) の対象": {
+                  "runAfter": {},
+                  "type": "OpenApiConnection",
+                  "inputs": {
+                    "host": {
+                      "connectionName": "shared_sharepointonline",
+                      "operationId": "GetItems",
+                      "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                    },
+                    "parameters": {
+                      "dataset": "@parameters('SPSite (ya_SPSite)')",
+                      "table": "@parameters('SPList (ya_SPList)')",
+                      "$filter": "startswith(Title, 'PerfTest-F')",
+                      "$top": 5000
+                    },
+                    "authentication": "@parameters('$authentication')"
+                  }
+                },
+                "計測の行を消す (SharePoint) の行": {
+                  "runAfter": {
+                    "計測の行を消す (SharePoint) の対象": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Foreach",
+                  "foreach": "@outputs('計測の行を消す (SharePoint) の対象')?['body/value']",
+                  "runtimeConfiguration": {
+                    "concurrency": {
+                      "repetitions": 20
+                    }
+                  },
+                  "actions": {
+                    "計測の行を消す (SharePoint) の削除": {
+                      "runAfter": {},
+                      "type": "OpenApiConnection",
+                      "inputs": {
+                        "host": {
+                          "connectionName": "shared_sharepointonline",
+                          "operationId": "DeleteItem",
+                          "apiId": "/providers/Microsoft.PowerApps/apis/shared_sharepointonline"
+                        },
+                        "parameters": {
+                          "dataset": "@parameters('SPSite (ya_SPSite)')",
+                          "table": "@parameters('SPList (ya_SPList)')",
+                          "id": "@items('計測の行を消す (SharePoint) の行')?['ID']"
+                        },
+                        "authentication": "@parameters('$authentication')"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "結果を残す": {
+          "runAfter": {
+            "計測をくり返す": [
+              "Succeeded",
+              "Failed",
+              "TimedOut",
+              "Skipped"
+            ]
+          },
+          "type": "Foreach",
+          "foreach": [
+            "Create|1 件ずつ|Dataverse",
+            "Create|1 件ずつ|SharePoint",
+            "Create|並列|Dataverse",
+            "Create|並列|SharePoint",
+            "Create|バッチ|Dataverse",
+            "Create|バッチ|SharePoint",
+            "Read|1 件ずつ|Dataverse",
+            "Read|1 件ずつ|SharePoint",
+            "Read|並列|Dataverse",
+            "Read|並列|SharePoint",
+            "Read|まとめて|Dataverse",
+            "Read|まとめて|SharePoint"
+          ],
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 1
+            }
+          },
+          "actions": {
+            "測った値": {
+              "runAfter": {},
+              "type": "Query",
+              "inputs": {
+                "from": "@variables('計測')",
+                "where": "@equals(item()?['key'], items('結果を残す'))"
+              }
+            },
+            "成功した値": {
+              "runAfter": {
+                "測った値": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query",
+              "inputs": {
+                "from": "@body('測った値')",
+                "where": "@equals(item()?['ok'], true)"
+              }
+            },
+            "時間だけ": {
+              "runAfter": {
+                "成功した値": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@body('成功した値')",
+                "select": "@item()?['ms']"
+              }
+            },
+            "各回の時間": {
+              "runAfter": {
+                "時間だけ": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select",
+              "inputs": {
+                "from": "@body('測った値')",
+                "select": "@if(equals(item()?['ok'], true), string(item()?['ms']), '失敗')"
+              }
+            },
+            "並べた値": {
+              "runAfter": {
+                "各回の時間": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose",
+              "inputs": "@sort(body('時間だけ'))"
+            },
+            "結果の行を作る": {
+              "runAfter": {
+                "並べた値": [
+                  "Succeeded"
+                ]
+              },
+              "type": "OpenApiConnection",
+              "inputs": {
+                "host": {
+                  "connectionName": "shared_commondataserviceforapps",
+                  "operationId": "CreateRecord",
+                  "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+                },
+                "parameters": {
+                  "entityName": "ya_perfresults",
+                  "item/ya_name": "@replace(items('結果を残す'), '|', ' / ')",
+                  "item/ya_measuredon": "@utcNow()",
+                  "item/ya_runid": "@workflow()?['run']?['name']",
+                  "item/ya_source": "フロー",
+                  "item/ya_operation": "@split(items('結果を残す'), '|')[0]",
+                  "item/ya_method": "@split(items('結果を残す'), '|')[1]",
+                  "item/ya_target": "@split(items('結果を残す'), '|')[2]",
+                  "item/ya_count": "@variables('件数')",
+                  "item/ya_rounds": "@length(outputs('並べた値'))",
+                  "item/ya_failures": "@sub(length(body('測った値')), length(outputs('並べた値')))",
+                  "item/ya_median": "@if(equals(length(outputs('並べた値')), 0), null, div(add(float(outputs('並べた値')[div(sub(length(outputs('並べた値')), 1), 2)]), float(outputs('並べた値')[div(length(outputs('並べた値')), 2)])), 2))",
+                  "item/ya_perrecord": "@if(equals(length(outputs('並べた値')), 0), null, div(div(add(float(outputs('並べた値')[div(sub(length(outputs('並べた値')), 1), 2)]), float(outputs('並べた値')[div(length(outputs('並べた値')), 2)])), 2), float(variables('件数'))))",
+                  "item/ya_fastest": "@if(equals(length(outputs('並べた値')), 0), null, first(outputs('並べた値')))",
+                  "item/ya_slowest": "@if(equals(length(outputs('並べた値')), 0), null, last(outputs('並べた値')))",
+                  "item/ya_values": "@join(body('各回の時間'), ' / ')",
+                  "item/ya_client": "@concat('Power Automate / ', workflow()?['location'], ' / 並列 20、変更セット 10 件、SharePoint のバッチ 100 件')",
+                  "item/ya_note": "@coalesce(triggerBody()?['text'], '')",
+                  "item/ya_version": "1.1.0.0"
+                },
+                "authentication": "@parameters('$authentication')"
+              }
+            }
+          }
+        },
+        "問題があったとき": {
+          "runAfter": {
+            "失敗した計測": [
+              "Succeeded"
+            ]
+          },
+          "type": "If",
+          "expression": {
+            "or": [
+              {
+                "greater": [
+                  "@length(variables('問題'))",
+                  0
+                ]
+              },
+              {
+                "greater": [
+                  "@length(body('失敗した計測'))",
+                  0
+                ]
+              }
+            ]
+          },
+          "actions": {
+            "失敗で終了する": {
+              "runAfter": {},
+              "type": "Terminate",
+              "inputs": {
+                "runStatus": "Failed",
+                "runError": {
+                  "message": "@concat('失敗した計測があります。結果の行の「失敗した回数」を確かめてください。', join(variables('問題'), '、'))"
+                }
+              }
+            }
+          },
+          "else": {
+            "actions": {}
+          }
+        },
+        "失敗した計測": {
+          "runAfter": {
+            "結果を残す": [
+              "Succeeded",
+              "Failed",
+              "TimedOut",
+              "Skipped"
+            ]
+          },
+          "type": "Query",
+          "inputs": {
+            "from": "@variables('計測')",
+            "where": "@not(equals(item()?['ok'], true))"
+          }
+        }
+      }
+    },
+    "templateName": null
+  },
+  "schemaVersion": "1.0.0.0"
+}

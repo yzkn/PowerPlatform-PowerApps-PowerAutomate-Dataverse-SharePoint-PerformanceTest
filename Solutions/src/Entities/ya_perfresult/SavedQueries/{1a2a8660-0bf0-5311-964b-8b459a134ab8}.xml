@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<savedqueries xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <savedquery>
+    <IsCustomizable>1</IsCustomizable>
+    <CanBeDeleted>1</CanBeDeleted>
+    <isquickfindquery>0</isquickfindquery>
+    <isprivate>0</isprivate>
+    <isdefault>1</isdefault>
+    <savedqueryid>{1a2a8660-0bf0-5311-964b-8b459a134ab8}</savedqueryid>
+    <layoutxml><grid name="resultset" jump="ya_name" select="1" icon="1" preview="1"><row name="result" id="ya_perfresultid">
+      <cell name="ya_measuredon" width="140" /><cell name="ya_source" width="80" /><cell name="ya_operation" width="80" /><cell name="ya_method" width="150" /><cell name="ya_target" width="100" /><cell name="ya_count" width="70" /><cell name="ya_rounds" width="70" /><cell name="ya_perrecord" width="110" /><cell name="ya_median" width="110" /><cell name="ya_values" width="220" /><cell name="ya_note" width="200" /><cell name="ya_client" width="200" />
+    </row></grid></layoutxml>
+    <querytype>0</querytype>
+    <fetchxml><fetch version="1.0" mapping="logical"><entity name="ya_perfresult">
+      <attribute name="ya_perfresultid" /><attribute name="ya_measuredon" /><attribute name="ya_source" /><attribute name="ya_operation" /><attribute name="ya_method" /><attribute name="ya_target" /><attribute name="ya_count" /><attribute name="ya_rounds" /><attribute name="ya_perrecord" /><attribute name="ya_median" /><attribute name="ya_values" /><attribute name="ya_note" /><attribute name="ya_client" />
+      <filter type="and"><condition attribute="statecode" operator="eq" value="0" /></filter>
+      <order attribute="ya_measuredon" descending="true" />
+    </entity></fetch></fetchxml>
+    <IntroducedVersion>1.1.0.0</IntroducedVersion>
+    <LocalizedNames><LocalizedName description="アクティブな PerfResult" languagecode="1041" /></LocalizedNames>
+  </savedquery>
+</savedqueries>
